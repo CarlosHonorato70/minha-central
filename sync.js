@@ -128,13 +128,13 @@ export function criar({ D, esc, campo, texto, avisar, aoMudar }) {
   };
   function abrir(modo) {
     const [titulo, botao, senha] = TELAS[modo];
-    $('#janela').innerHTML = `<h2>${titulo}</h2><form data-form="conta" data-modo="${modo}">
+    $('#janela').innerHTML = `<h2>${titulo}</h2>${modo === 'entrar' ? '<p style="margin-bottom:14px">Use a mesma conta no celular e no computador para ver os mesmos registros nos dois.</p>' : ''}<form data-form="conta" data-modo="${modo}">
       ${modo === 'nova' ? '' : campo('E-mail', texto('email', '', 'type="email" required autocomplete="email" maxlength="200"'))}
       ${senha ? campo(modo === 'entrar' ? 'Senha' : 'Senha (8 caracteres ou mais)', texto('senha', '', `type="password" required maxlength="72" ${modo === 'entrar' ? 'autocomplete="current-password"' : 'minlength="8" autocomplete="new-password"'}`)) : ''}
       ${modo === 'criar' ? '<label class="marcar" style="border-radius:16px;align-items:flex-start"><input type="checkbox" name="aceito" required><span>Concordo em guardar meus registros e fotos na nuvem, incluindo o que eu escrever sobre saúde, finanças e fé. Posso excluir a conta quando quiser.</span></label>' : ''}
       ${['entrar', 'criar'].includes(modo) && !D.vazio() ? '<p class="vazio">O que já está neste aparelho será somado à conta.</p>' : ''}
       <div class="acoes"><button type="button" class="botao claro" data-acao="fechar">Cancelar</button><button class="botao">${botao}</button></div></form>
-      ${modo === 'entrar' ? '<p style="margin-top:16px"><button class="link" data-acao="conta" data-id="recuperar">Esqueci a senha</button></p>' : ''}`;
+      ${modo === 'entrar' ? '<p class="pilulas" style="margin-top:20px;gap:24px"><button class="link" data-acao="conta" data-id="criar">Ainda não tenho conta</button><button class="link" data-acao="conta" data-id="recuperar">Esqueci a senha</button></p>' : ''}`;
     if (!$('#janela').open) $('#janela').showModal();
     $('#janela input')?.focus();
   }
@@ -166,6 +166,12 @@ export function criar({ D, esc, campo, texto, avisar, aoMudar }) {
 
   const ACOES = {
     conta: b => abrir(b.dataset.id),
+    // Botão da tela Hoje: sincroniza ou, sem conta neste aparelho, abre a entrada.
+    syncBotao: async () => {
+      if (!sessao()) return abrir('entrar');
+      avisar('Sincronizando…');
+      if (await sincronizar()) avisar('Tudo sincronizado.'); else avisar(situacao());
+    },
     syncAgora: async () => { if (await sincronizar()) avisar('Tudo sincronizado.'); else avisar(situacao()); },
     sair: async () => { await encerrar(); $('#janela').close(); aoMudar(); avisar('Você saiu. Os registros continuam neste aparelho.'); },
     sairApagar: async () => {

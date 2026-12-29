@@ -35,6 +35,7 @@ const I = {
   mais: '<path d="M12 5v14M5 12h14"/>', check: '<path d="m5 12 5 5 9-10"/>',
   estrela: '<path d="m12 3 2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.500l6.300-.8z"/>',
   ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  sync: '<path d="M20 11a8 8 0 0 0-14.500-3.500L3 10M3 4v6h6M4 13a8 8 0 0 0 14.500 3.500L21 14M21 20v-6h-6"/>',
   antes: '<path d="m15 5-7 7 7 7"/>', depois: '<path d="m9 5 7 7-7 7"/>'
 };
 const ico = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
@@ -165,7 +166,8 @@ function telaHoje() {
 
   return `<div class="topo"><div><p class="sobre">${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
     <h1>${oi}${c.nome ? `, ${esc(c.nome)}` : ''}</h1></div>
-    <button class="redondo" data-acao="ajustes" aria-label="Ajustes e backup">${ico('ajustes')}</button></div>
+    <span style="display:flex;gap:8px"><button class="redondo" data-acao="syncBotao" aria-label="Sincronizar celular e computador">${ico('sync')}</button>
+    <button class="redondo" data-acao="ajustes" aria-label="Ajustes e backup">${ico('ajustes')}</button></span></div>
   <div class="grade">
   ${!c.nome ? cartao('Deixe com a sua cara', `<p>Diga como quer ser chamada(o) e escolha as áreas que fazem sentido para você.</p><p style="margin-top:14px"><button class="botao" data-acao="ajustes">Personalizar</button></p>`, { classe: 'ceu larga' }) : ''}
   ${evo.cartoesHoje()}
