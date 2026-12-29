@@ -126,6 +126,31 @@ legend { padding: 0; margin-bottom: 6px; }
 #aviso { position: fixed; z-index: 9; bottom: calc(96px + env(safe-area-inset-bottom)); left: 50%; translate: -50%; background: var(--tinta); color: #fff; border-radius: 99px; padding: 11px 20px; max-width: calc(100vw - 32px); opacity: 0; pointer-events: none; transition: opacity .2s; }
 #aviso.ver { opacity: 1; }
 
+.valor { font: 550 1rem var(--titulo); white-space: nowrap; }
+.entra { color: var(--verde); }
+.negativo { color: var(--vermelho); }
+.grande { font: 500 clamp(2rem, 8vw, 2.8rem)/1.1 var(--titulo); letter-spacing: -.03em; margin-bottom: 12px; }
+.mesfin { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.trio { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 0; }
+.trio dt { color: var(--suave); }
+.trio dd { margin: 0; font: 550 clamp(.95rem, 4.6vw, 1.25rem) var(--titulo); white-space: nowrap; }
+.colunas div, .trio div { min-width: 0; }
+@media (max-width: 359px) { .par small { display: none; } .trio { gap: 12px 8px; } }
+.colunas i.v, .legenda i.v { background: var(--verde); }
+.pares { gap: 4px; }
+.par { display: flex; align-items: flex-end; gap: 3px; width: 100%; justify-content: center; }
+.par b { flex: 1; max-width: 30px; display: flex; flex-direction: column; align-items: center; font-weight: 400; }
+.par small { font-size: .65rem; white-space: nowrap; }
+.legenda { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.legenda i { width: 12px; height: 12px; border-radius: 4px; background: var(--vermelho); }
+.legenda i:not(.v) { margin-left: 12px; }
+.rolar { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 9px 8px; border-bottom: 1px solid var(--linha); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+summary { cursor: pointer; padding: 8px 0; color: var(--suave); }
+.lado { grid-template-columns: 1fr 130px; align-items: center; font-weight: 400; }
+
 @media (min-width: 900px) {
   body { padding-left: 210px; }
   nav { top: 0; right: auto; width: 210px; grid-template-columns: 1fr; align-content: start; gap: 4px; border-top: 0; border-right: 1px solid var(--linha); padding: 30px 16px; }

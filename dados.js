@@ -73,7 +73,8 @@ export const exportar = () => ({
   registros: [...cache.values()].map(({ sujo, ...r }) => r)
 });
 
-const TIPOS = ['tarefa', 'evento', 'habito', 'check', 'meta', 'dia', 'config'];
+const TIPOS = ['tarefa', 'evento', 'habito', 'check', 'meta', 'dia', 'config',
+  'lancamento', 'cartao', 'categoria', 'orcamento', 'cofre', 'movimento', 'pago', 'finconfig'];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export async function importar(obj) {

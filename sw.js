@@ -1,9 +1,9 @@
-const CACHE = 'minha-central-v1';
-const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'dados.js', 'manifest.webmanifest',
+const CACHE = 'minha-central-v2';
+const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'dados.js', 'financas.js', 'manifest.webmanifest',
   'icone-180.png', 'icone-192.png', 'icone-512.png', 'fraunces.woff2', 'dm-sans.woff2'];
 
 self.addEventListener('install', e => e.waitUntil(
-  caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())));
+  caches.open(CACHE).then(c => c.addAll(ARQUIVOS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys()
@@ -13,7 +13,7 @@ self.addEventListener('activate', e => e.waitUntil(
 // Rede primeiro, para receber atualizações; sem internet, usa a cópia salva.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => {
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
     if (r.ok) { const copia = r.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copia))); }
     return r;
   }).catch(async () => (await caches.match(e.request, { ignoreSearch: true }))

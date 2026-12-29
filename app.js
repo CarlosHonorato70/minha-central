@@ -1,4 +1,5 @@
 import * as D from './dados.js';
+import { criar as criarFinancas, real } from './financas.js';
 
 /* ---------- utilidades ---------- */
 const $ = s => document.querySelector(s);
@@ -143,6 +144,7 @@ function telaHoje() {
   const metas = lista('meta').filter(m => m.periodo === 'mes' && m.ref === d.slice(0, 7));
   const prox = [];
   for (let i = 1; i <= 7; i++) { const x = somar(d, i); eventosDo(x).forEach(e => prox.push(linhaEvento(e, x))); }
+  const contasHoje = visivel('financas') ? fin.pendentes() : [];
   const ultimo = localStorage.getItem('central-backup');
   const lembrar = D.total() > 15 && (!ultimo || Date.now() - Date.parse(ultimo) > 7 * 864e5);
 
@@ -156,6 +158,7 @@ function telaHoje() {
   ${cartao('Agenda de hoje', ev.length ? `<ul class="lista">${ev.map(e => linhaEvento(e)).join('')}</ul>` : vazio('Nenhum compromisso hoje.'), { acao: botaoNovo('evento') })}
   ${cartao('Hábitos de hoje', hab.length ? `<div class="pilulas">${hab.map(x => pilulaHabito(x, d)).join('')}</div>` : vazio('Escolha um hábito pequeno para começar.'), { acao: botaoNovo('habito') })}
   ${cartao('Precisa de atenção', pend.length ? `<ul class="lista">${pend.slice(0, 6).map(t => linhaTarefa(t)).join('')}</ul>${pend.length > 6 ? `<button class="link" data-acao="aba" data-id="areas">Ver todas</button>` : ''}` : vazio('Nada atrasado nem vencendo hoje.'), { acao: botaoNovo('tarefa') })}
+  ${contasHoje.length ? cartao('Contas da semana', fin.listaContas(contasHoje)) : ''}
   ${cartao('Como você está?', `<div class="pilulas" style="margin-bottom:12px">${HUMOR.map(x => `<button class="pilula" data-acao="humor" data-id="${x}" aria-pressed="${dia.humor === x}">${x}</button>`).join('')}</div>
     <textarea id="diario" data-dia="${d}" maxlength="5000" aria-label="Como estou e o que quero priorizar" placeholder="Escreva como está se sentindo e o que quer priorizar.">${esc(dia.texto)}</textarea>`, { classe: 'ceu' })}
   ${cartao('Metas do mês', metas.length ? metas.map(m => linhaMeta(m)).join('') : vazio('Nenhuma meta para este mês.'), { acao: botaoNovo('meta') })}
@@ -166,13 +169,13 @@ function telaHoje() {
 
 function cartoesAreas() {
   const ini = segunda(hoje());
-  const checks = D.listar('check').filter(c => c.feito && c.data >= ini);
+  const checks = D.listar('check').filter(c => c.feito && c.data >= ini), livre = visivel('financas') ? fin.livre() : null;
   return `<div class="areas">${Object.entries(AREAS).filter(([k]) => k !== 'geral' && visivel(k)).map(([k, [n, cor]]) => {
     const hs = new Set(lista('habito').filter(h => h.area === k).map(h => h.id));
     const q = checks.filter(c => hs.has(c.habitoId)).length, ab = lista('tarefa').filter(t => t.area === k && !t.feita).length;
     return `<button class="area" style="--cor:${cor}" data-acao="area" data-id="${k}"><b>${n}</b><span>
       <small>${k === 'devocional' ? plural(q, 'momento', 'momentos') : plural(q, 'hábito cumprido', 'hábitos cumpridos')} na semana</small>
-      <small>${plural(ab, 'tarefa aberta', 'tarefas abertas')}</small></span></button>`;
+      <small>${plural(ab, 'tarefa aberta', 'tarefas abertas')}</small>${k === 'financas' && livre !== null ? `<small>${livre >= 0 ? `${real(livre)} para gastar` : `${real(-livre)} acima do orçamento`}</small>` : ''}</span></button>`;
   }).join('')}</div>`;
 }
 
@@ -180,18 +183,20 @@ function telaCalendario() {
   const [a, m] = E.mes.split('-').map(Number), primeiro = `${E.mes}-01`, n = new Date(a, m, 0).getDate();
   const vagas = (data(primeiro).getDay() + 6) % 7;
   const tarefas = filtrar(lista('tarefa')).filter(t => t.data);
+  const contas = visivel('financas') && (!E.filtro || E.filtro === 'financas') ? fin.contas(E.mes) : [];
   let dias = '<span></span>'.repeat(vagas);
   for (let i = 1; i <= n; i++) {
     const d = `${E.mes}-${String(i).padStart(2, '0')}`;
-    const itens = [...filtrar(eventosDo(d)), ...tarefas.filter(t => t.data === d && !t.feita)];
+    const itens = [...filtrar(eventosDo(d)), ...tarefas.filter(t => t.data === d && !t.feita), ...contas.filter(c => c.vence === d && !c.pago).map(() => ({ area: 'financas' }))];
     const cores = [...new Set(itens.map(x => x.area))].slice(0, 4);
     dias += `<button class="dia ${d === hoje() ? 'hoje' : ''}" data-acao="dia" data-id="${d}" aria-pressed="${E.dia === d}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}, ${plural(itens.length, 'item', 'itens')}">${i}<span class="pontos">${cores.map(ponto).join('')}</span></button>`;
   }
-  const ev = filtrar(eventosDo(E.dia)), ts = tarefas.filter(t => t.data === E.dia), hs = filtrar(habitosDo(E.dia));
+  const ev = filtrar(eventosDo(E.dia)), ts = tarefas.filter(t => t.data === E.dia), hs = filtrar(habitosDo(E.dia)), cd = contas.filter(c => c.vence === E.dia);
   return `<div class="topo"><h1>Calendário</h1></div>${filtros()}<div class="grade">
     ${cartao(fmt(primeiro, { month: 'long', year: 'numeric' }), `<div class="mes">${['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map(x => `<span class="sem">${x}</span>`).join('')}${dias}</div>`,
       { acao: `<span style="display:flex;gap:6px"><button class="redondo" data-acao="mes" data-n="-1" aria-label="Mês anterior">${ico('antes')}</button><button class="redondo" data-acao="mes" data-n="1" aria-label="Próximo mês">${ico('depois')}</button></span>` })}
-    ${cartao(fmt(E.dia, { weekday: 'long', day: 'numeric', month: 'long' }), (ev.length || ts.length ? `<ul class="lista">${ev.map(e => linhaEvento(e)).join('')}${ts.map(t => linhaTarefa(t, false)).join('')}</ul>` : vazio('Nada marcado neste dia.'))
+    ${cartao(fmt(E.dia, { weekday: 'long', day: 'numeric', month: 'long' }), (ev.length || ts.length ? `<ul class="lista">${ev.map(e => linhaEvento(e)).join('')}${ts.map(t => linhaTarefa(t, false)).join('')}</ul>` : cd.length ? '' : vazio('Nada marcado neste dia.'))
+      + (cd.length ? `<h3 style="margin:14px 0 4px">Contas</h3>${fin.listaContas(cd)}` : '')
       + (hs.length && E.dia <= hoje() ? `<h3 style="margin:18px 0 10px">Hábitos</h3><div class="pilulas">${hs.map(x => pilulaHabito(x, E.dia)).join('')}</div>` : ''),
       { acao: botaoNovo('evento', 'Adicionar', `data-dia="${E.dia}"`) })}</div>`;
 }
@@ -201,7 +206,7 @@ function telaAreas() {
   const fe = t.filter(x => x.feita).sort((a, b) => (b.feitaEm || '').localeCompare(a.feitaEm || ''));
   const hs = filtrar(lista('habito')).sort((a, b) => a.nome.localeCompare(b.nome)), ms = filtrar(lista('meta'));
   const D7 = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-  return `<div class="topo"><h1>${E.filtro ? area(E.filtro)[0] : 'Áreas'}</h1></div>${filtros()}<div class="grade">
+  return `<div class="topo"><h1>${E.filtro ? area(E.filtro)[0] : 'Áreas'}</h1></div>${filtros()}${E.filtro === 'financas' ? fin.tela() : ''}<div class="grade">
     ${cartao('Tarefas', (ab.length ? `<ul class="lista">${ab.map(x => linhaTarefa(x)).join('')}</ul>` : vazio('Nenhuma tarefa aberta.'))
       + (fe.length ? `<p style="margin-top:14px"><button class="link" data-acao="concluidas" aria-expanded="${E.concluidas}">${E.concluidas ? 'Ocultar' : 'Ver'} concluídas (${fe.length})</button></p>${E.concluidas ? `<ul class="lista">${fe.slice(0, 50).map(x => linhaTarefa(x)).join('')}</ul>` : ''}` : ''), { acao: botaoNovo('tarefa') })}
     ${cartao('Hábitos', hs.length ? `<ul class="lista">${hs.map(h => `<li>${ponto(h.area)}<button class="item" data-acao="editar" data-tipo="habito" data-id="${h.id}"><span>${esc(h.nome)}</span><small>${h.pausado ? 'Pausado' : h.dias.length === 7 ? 'Todos os dias' : h.dias.map(i => D7[i]).join(', ')}</small></button></li>`).join('')}</ul>` : vazio('Nenhum hábito nesta área.'), { acao: botaoNovo('habito') })}
@@ -252,7 +257,10 @@ const campo = (rot, html) => `<label>${rot}${html}</label>`;
 const texto = (n, v, x = '') => `<input name="${n}" value="${esc(v)}" ${x}>`;
 const selArea = v => campo('Área', `<select name="area">${opcoes(opArea(), v)}</select>`);
 
+const fin = criarFinancas({ D, esc, hoje, somar, fmt, plural, cartao, vazio, botaoNovo, ico, campo, texto, opcoes, E });
+
 const FORM = {
+  ...fin.FORM,
   tarefa: ['tarefa', 'Nova', t => campo('O que precisa ser feito?', texto('titulo', t.titulo, 'required maxlength="200"')) +
     `<div class="dupla">${selArea(t.area)}${campo('Prazo', texto('data', t.data, 'type="date"'))}</div>`],
   evento: ['compromisso', 'Novo', e => campo('Compromisso', texto('titulo', e.titulo, 'required maxlength="200"')) +
@@ -289,19 +297,21 @@ function ajustarMeta(f) {
   f.alvo.disabled = !mostrar.alvo;
 }
 
+const AJUSTAR = { meta: ajustarMeta, lancamento: fin.ajustar };
+
 function abrirForm(tipo, obj) {
   const [nome, novo, corpo] = FORM[tipo];
   $('#janela').innerHTML = `<h2>${obj.id ? 'Editar' : novo} ${nome}</h2><form data-form="item" data-tipo="${tipo}" data-id="${obj.id || ''}">${corpo(obj)}
     <div class="acoes">${obj.id ? `<button type="button" class="botao perigo" data-acao="excluir" data-id="${obj.id}">Excluir</button>` : ''}
     <button type="button" class="botao claro" data-acao="fechar">Cancelar</button><button class="botao">Salvar</button></div></form>`;
-  if (tipo === 'meta') ajustarMeta($('#janela form'));
+  AJUSTAR[tipo]?.($('#janela form'));
   if (!$('#janela').open) $('#janela').showModal();
-  if (!obj.id) $('#janela form input')?.focus();
+  if (!obj.id) $('#janela form input:not([type=hidden])')?.focus();
 }
 
-function novo(tipo, dia) {
+function novo(tipo, dia, id) {
   const a = E.aba !== 'hoje' && E.filtro ? E.filtro : 'geral', d = dia || hoje();
-  abrirForm(tipo, { tarefa: { area: a }, evento: { area: a, data: d }, habito: { area: a }, meta: { area: a, periodo: 'mes', dataRef: d, modo: 'manual' } }[tipo]);
+  abrirForm(tipo, { tarefa: { area: a }, evento: { area: a, data: d }, habito: { area: a }, meta: { area: a, periodo: 'mes', dataRef: d, modo: 'manual' } }[tipo] || fin.padrao(tipo, dia, id));
 }
 
 function abrirAjustes() {
@@ -319,6 +329,9 @@ function abrirAjustes() {
 
 /* ---------- ações ---------- */
 const ACOES = {
+  ...Object.fromEntries(Object.entries(fin.ACOES).map(([k, f]) => [k, async b => { await f(b); desenhar(); }])),
+  orcamento: () => abrirForm('orcamento', { mes: E.mesFin }),
+  saldo: () => abrirForm('finconfig', fin.formSaldo()),
   aba: async b => { await guardarDiario(); E.aba = b.dataset.id; if (E.aba === 'hoje') E.filtro = ''; desenhar(); scrollTo(0, 0); },
   area: async b => { await guardarDiario(); E.aba = 'areas'; E.filtro = b.dataset.id; desenhar(); scrollTo(0, 0); },
   filtro: b => { E.filtro = b.dataset.id; desenhar(); },
@@ -326,12 +339,12 @@ const ACOES = {
   mes: b => { const [a, m] = E.mes.split('-').map(Number); E.mes = iso(new Date(a, m - 1 + Number(b.dataset.n), 1)).slice(0, 7); E.dia = E.mes === hoje().slice(0, 7) ? hoje() : E.mes + '-01'; desenhar(); },
   concluidas: () => { E.concluidas = !E.concluidas; desenhar(); },
   mais: () => {
-    $('#janela').innerHTML = `<h2>O que vamos registrar?</h2><div class="escolhas">${[['tarefa', 'Tarefa', '#f8e6a6'], ['evento', 'Compromisso', '#c5deec'], ['habito', 'Hábito', '#d3e2cd'], ['meta', 'Meta', '#f3cbbf']].map(([t, n, c]) =>
+    $('#janela').innerHTML = `<h2>O que vamos registrar?</h2><div class="escolhas">${[['tarefa', 'Tarefa', '#f8e6a6'], ['evento', 'Compromisso', '#c5deec'], ['habito', 'Hábito', '#d3e2cd'], ['meta', 'Meta', '#f3cbbf'], ...(visivel('financas') ? [['lancamento', 'Gasto ou receita', '#e9dfd0']] : [])].map(([t, n, c]) =>
       `<button style="--cor:${c}" data-acao="novo" data-tipo="${t}">${n}</button>`).join('')}</div><div class="acoes"><button class="botao claro" data-acao="fechar">Fechar</button></div>`;
     $('#janela').showModal();
   },
-  novo: b => novo(b.dataset.tipo, b.dataset.dia || (E.aba === 'calendario' ? E.dia : '')),
-  editar: b => { const o = D.ler(b.dataset.id); if (o) abrirForm(b.dataset.tipo, o); },
+  novo: b => novo(b.dataset.tipo, b.dataset.dia || (E.aba === 'calendario' ? E.dia : ''), b.dataset.id),
+  editar: b => { const o = D.ler(b.dataset.id) || fin.obter(b.dataset.tipo, b.dataset.id); if (o) abrirForm(b.dataset.tipo, o); },
   fechar: () => $('#janela').close(),
   ajustes: abrirAjustes,
   feita: async b => { const t = D.ler(b.dataset.id); await D.salvar('tarefa', { feita: !t.feita, feitaEm: t.feita ? '' : new Date().toISOString() }, t.id); desenhar(); },
@@ -343,7 +356,11 @@ const ACOES = {
   check: async b => { const { id, dia } = b.dataset; await D.salvar('check', { habitoId: id, data: dia, feito: !cumpriu(id, dia) }, ID_CHECK(id, dia)); desenhar(); },
   humor: async b => { await guardarDiario(); const d = hoje(), v = b.dataset.id; await D.salvar('dia', { data: d, humor: D.ler(ID_DIA(d))?.humor === v ? '' : v }, ID_DIA(d)); desenhar(); },
   passo: async b => { const m = D.ler(b.dataset.id); await D.salvar('meta', { atual: Math.max(0, Math.round(((Number(m.atual) || 0) + Number(b.dataset.n)) * 100) / 100) }, m.id); desenhar(); },
-  excluir: async b => { if (!confirm('Excluir este item?')) return; await D.excluir(b.dataset.id); $('#janela').close(); desenhar(); avisar('Item excluído.'); },
+  excluir: async b => {
+    const r = await fin.excluir(b.closest('form').dataset.tipo, b.dataset.id, avisar);
+    if (r === 'recusado' || (!r && !confirm('Excluir este item?'))) return;
+    if (!r) await D.excluir(b.dataset.id);
+    $('#janela').close(); desenhar(); avisar('Item excluído.'); },
   exportar: () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(D.exportar())], { type: 'application/json' }));
     const a = Object.assign(document.createElement('a'), { href: url, download: `minha-central-${hoje()}.json` });
@@ -367,7 +384,8 @@ document.addEventListener('submit', seguro(async e => {
   e.preventDefault();
   const f = e.target, v = Object.fromEntries(new FormData(f)), tipo = f.dataset.form;
   for (const k of ['titulo', 'nome']) if (k in v) v[k] = v[k].trim();
-  if (tipo !== 'ajustes' && ('titulo' in v ? !v.titulo : !v.nome)) return avisar('Escreva um nome.');
+  let aviso = '';
+  if (tipo !== 'ajustes' && (v.titulo === '' || v.nome === '')) return avisar('Escreva um nome.');
   if (tipo === 'prioridade') {
     await guardarDiario();
     await D.salvar('tarefa', { titulo: v.titulo, area: 'geral', data: hoje(), prioridadeEm: hoje(), feita: false });
@@ -378,7 +396,13 @@ document.addEventListener('submit', seguro(async e => {
     await D.salvar('config', { nome: v.nome, ocultas: Object.keys(AREAS).filter(k => k !== 'geral' && !ver.includes(k)) }, ID_CONFIG);
     if (E.filtro && !visivel(E.filtro)) E.filtro = '';
   } else {
-    const id = f.dataset.id || undefined, t = f.dataset.tipo;
+    let id = f.dataset.id || undefined, dados = v;
+    const t = f.dataset.tipo;
+    if (fin.PREPARAR[t]) {
+      const r = await fin.PREPARAR[t](v, id);
+      if (r.erro) return avisar(r.erro);
+      ({ dados, id, aviso } = r);
+    }
     if (t === 'evento') {
       if (v.fim && !v.inicio) return avisar('Informe também quando começa.');
       if (v.fim && v.fim <= v.inicio) return avisar('O término precisa ser depois do início.');
@@ -398,14 +422,14 @@ document.addEventListener('submit', seguro(async e => {
       if (v.alvo) v.alvo = Number(v.alvo);
       v.atual = Number(v.atual) || 0;
     }
-    await D.salvar(t, v, id);
+    await D.salvar(t, dados, id);
   }
-  $('#janela').close(); desenhar(); avisar('Salvo.');
+  $('#janela').close(); desenhar(); avisar(aviso || 'Salvo.');
   navigator.storage?.persist?.();
 }));
 
 document.addEventListener('change', seguro(async e => {
-  if (e.target.closest('[data-tipo=meta]')) ajustarMeta(e.target.form);
+  if (e.target.form) AJUSTAR[e.target.form.dataset.tipo]?.(e.target.form);
   if (e.target.id === 'arquivo' && e.target.files[0]) {
     let obj; try { obj = JSON.parse(await e.target.files[0].text()); } catch { throw new Error('Não consegui ler este arquivo.'); } finally { e.target.value = ''; }
     const n = await D.importar(obj);
