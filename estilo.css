@@ -114,9 +114,16 @@ dialog form { display: grid; gap: 14px; }
 label, fieldset { display: grid; gap: 5px; font-weight: 600; border: 0; padding: 0; margin: 0; min-width: 0; }
 label input, label select, label textarea { font-weight: 400; }
 legend { padding: 0; margin-bottom: 6px; }
-.dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dupla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+dialog form { grid-template-columns: minmax(0, 1fr); }
+label { grid-template-columns: minmax(0, 1fr); align-content: start; }
+input, select, textarea { min-width: 0; max-width: 100%; }
+/* O iPhone dá largura própria aos campos de data e hora. */
+input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; padding-inline: 10px; }
+input::-webkit-date-and-time-value { text-align: left; }
+@media (max-width: 420px) { dialog .dupla input[type=date], dialog .dupla input[type=time] { font-size: 1rem; letter-spacing: -.02em; padding-inline: 8px; } }
 .dias { display: flex; gap: 5px; flex-wrap: wrap; }
-.marcar { display: flex; align-items: center; gap: 8px; border: 1px solid #b9aa9a; background: #fff; padding: 9px 12px; border-radius: 99px; font-weight: 400; }
+.marcar { display: flex; max-width: 100%; align-items: center; gap: 8px; border: 1px solid #b9aa9a; background: #fff; padding: 9px 12px; border-radius: 99px; font-weight: 400; }
 .marcar input { width: 18px; min-height: 18px; height: 18px; accent-color: var(--vermelho); }
 .acoes { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
 .escolhas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
@@ -217,7 +224,7 @@ cite { display: block; margin-top: 8px; font-style: normal; font-weight: 600; }
 .meses b { font: 550 .95rem/1.2 var(--titulo); }
 .meses b::first-letter { text-transform: uppercase; }
 .meses small { overflow-wrap: anywhere; font-size: .75rem; }
-.lado { grid-template-columns: 1fr 130px; align-items: center; font-weight: 400; }
+.lado { grid-template-columns: minmax(0, 1fr) 130px; align-items: center; font-weight: 400; }
 
 @media (min-width: 900px) {
   body { padding-left: 210px; }
