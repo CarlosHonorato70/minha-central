@@ -328,6 +328,10 @@ export function criar({ D, esc, hoje, somar, fmt, plural, cartao, vazio, botaoNo
   return {
     tela, FORM, PREPARAR, ACOES, ajustar, padrao, excluir, contas, listaContas,
     obter: (tipo, id) => tipo === 'categoria' ? cat(id) : null,
+    alimentacao: () => {
+      const ids = ['Mercado', 'Restaurantes e delivery'].map(n => D.idFixo(`cat:${n}`)), { cats } = orcamento(mesAtual());
+      return { gasto: soma(resumo(mesAtual()).o.filter(x => x.l.natureza === 'despesa' && ids.includes(x.l.categoriaId))), limite: ids.reduce((s, i) => s + (cats[i] || 0), 0) };
+    },
     pendentes: () => pendentes(somar(hoje(), 7)),
     formSaldo: () => D.ler(ID_CFG) ? { ...D.ler(ID_CFG), id: '' } : { mes: mesAtual() },
     livre: () => { const o = orcamento(mesAtual()); return o.total ? o.total - resumo(mesAtual()).despesas : null; }

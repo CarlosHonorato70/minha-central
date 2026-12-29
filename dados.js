@@ -9,8 +9,12 @@ const canal = 'BroadcastChannel' in window ? new BroadcastChannel('minha-central
 const pedido = r => new Promise((ok, erro) => { r.onsuccess = () => ok(r.result); r.onerror = () => erro(r.error); });
 
 export async function abrir() {
-  const req = indexedDB.open(NOME_DB, 1);
-  req.onupgradeneeded = () => req.result.createObjectStore('registros', { keyPath: 'id' });
+  const req = indexedDB.open(NOME_DB, 2);
+  req.onupgradeneeded = () => {
+    const b = req.result;
+    if (!b.objectStoreNames.contains('registros')) b.createObjectStore('registros', { keyPath: 'id' });
+    if (!b.objectStoreNames.contains('fotos')) b.createObjectStore('fotos'); // id do registro -> imagem
+  };
   db = await pedido(req);
   db.onversionchange = () => db.close();
   await recarregar();
@@ -68,13 +72,39 @@ export async function excluir(id) {
 
 export const total = () => [...cache.values()].filter(r => !r.excluido).length;
 
-export const exportar = () => ({
-  app: 'minha-central', versao: 1, exportadoEm: new Date().toISOString(),
-  registros: [...cache.values()].map(({ sujo, ...r }) => r)
+function mexerFotos(f) {
+  return new Promise((ok, erro) => {
+    const tx = db.transaction('fotos', 'readwrite');
+    f(tx.objectStore('fotos'));
+    tx.oncomplete = () => ok();
+    tx.onerror = tx.onabort = () => erro(tx.error);
+  });
+}
+export const salvarFoto = (id, blob) => mexerFotos(s => s.put(blob, id));
+export const apagarFoto = id => mexerFotos(s => s.delete(id));
+export const lerFoto = id => pedido(db.transaction('fotos').objectStore('fotos').get(id));
+
+const paraTexto = blob => new Promise((ok, erro) => {
+  const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = () => erro(l.error); l.readAsDataURL(blob);
 });
+function paraBlob(t) {
+  const b = atob(t.slice(t.indexOf(',') + 1)), u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return new Blob([u], { type: 'image/jpeg' });
+}
+
+export async function exportar() {
+  const fotos = {};
+  for (const f of listar('foto')) { const b = await lerFoto(f.id); if (b) fotos[f.id] = await paraTexto(b); }
+  return {
+    app: 'minha-central', versao: 1, exportadoEm: new Date().toISOString(),
+    registros: [...cache.values()].map(({ sujo, ...r }) => r), fotos
+  };
+}
 
 const TIPOS = ['tarefa', 'evento', 'habito', 'check', 'meta', 'dia', 'config',
-  'lancamento', 'cartao', 'categoria', 'orcamento', 'cofre', 'movimento', 'pago', 'finconfig'];
+  'lancamento', 'cartao', 'categoria', 'orcamento', 'cofre', 'movimento', 'pago', 'finconfig',
+  'medida', 'treinoplano', 'treino', 'agua', 'refeicao', 'receita', 'compra', 'foto', 'fitconfig'];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export async function importar(obj) {
@@ -82,11 +112,17 @@ export async function importar(obj) {
   const valido = r => r && UUID.test(r.id) && TIPOS.includes(r.tipo) && r.dados && typeof r.dados === 'object'
     && !Array.isArray(r.dados) && !isNaN(Date.parse(r.alterado_em));
   if (!obj.registros.every(valido)) throw new Error('O backup está danificado. Nada foi alterado.');
+  const imagens = Object.entries(obj.fotos || {});
+  if (!imagens.every(([id, t]) => UUID.test(id) && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(t))) throw new Error('As fotos do backup estão danificadas. Nada foi alterado.');
   // Junta com o que já existe: vale a versão mais recente de cada item.
   const novos = obj.registros.filter(r => {
     const a = cache.get(r.id);
     return !a || Date.parse(r.alterado_em) > Date.parse(a.alterado_em);
   }).map(r => ({ id: r.id, tipo: r.tipo, dados: r.dados, excluido: !!r.excluido, alterado_em: r.alterado_em, sujo: true }));
+  const blobs = imagens.map(([id, t]) => [id, paraBlob(t)]);
   if (novos.length) await gravar(novos);
+  const mortas = novos.filter(r => r.tipo === 'foto' && r.excluido);
+  const vivas = blobs.filter(([id]) => ler(id));
+  if (mortas.length || vivas.length) await mexerFotos(s => { mortas.forEach(r => s.delete(r.id)); vivas.forEach(([id, b]) => s.put(b, id)); });
   return novos.length;
 }
