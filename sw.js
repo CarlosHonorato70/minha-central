@@ -1,5 +1,5 @@
-const CACHE = 'minha-central-v6';
-const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'dados.js', 'financas.js', 'fitness.js', 'conteudo.js', 'devocional.js', 'evolucao.js', 'sync.js', 'grafico.js', 'manifest.webmanifest',
+const CACHE = 'minha-central-v7';
+const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'dados.js', 'financas.js', 'fitness.js', 'conteudo.js', 'devocional.js', 'evolucao.js', 'sync.js', 'pin.js', 'grafico.js', 'manifest.webmanifest',
   'icone-180.png', 'icone-192.png', 'icone-512.png', 'fraunces.woff2', 'dm-sans.woff2'];
 
 self.addEventListener('install', e => e.waitUntil(

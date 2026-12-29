@@ -5,6 +5,7 @@ import { criar as criarConteudo } from './conteudo.js';
 import { criar as criarDevocional } from './devocional.js';
 import { criar as criarEvolucao } from './evolucao.js';
 import { criar as criarSync } from './sync.js';
+import { criar as criarPin } from './pin.js';
 
 /* ---------- utilidades ---------- */
 const $ = s => document.querySelector(s);
@@ -40,8 +41,11 @@ const ico = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 
 let tempoAviso;
 function avisar(t) {
-  $('#aviso').textContent = t; $('#aviso').classList.add('ver');
-  clearTimeout(tempoAviso); tempoAviso = setTimeout(() => $('#aviso').classList.remove('ver'), 3500);
+  const a = $('#aviso'); a.textContent = t;
+  // Reabrir como popover deixa o aviso por cima de qualquer janela aberta.
+  if (a.showPopover) { if (a.matches(':popover-open')) a.hidePopover(); a.showPopover(); }
+  a.classList.add('ver');
+  clearTimeout(tempoAviso); tempoAviso = setTimeout(() => { a.classList.remove('ver'); a.hidePopover?.(); }, 3500);
 }
 
 /* ---------- regras ---------- */
@@ -261,8 +265,9 @@ function panorama() {
 
 const TELAS = { hoje: ['Hoje', telaHoje], calendario: ['Calendário', telaCalendario], areas: ['Áreas', telaAreas], evolucao: ['Evolução', () => evo.tela(panorama)] };
 
-let diaDesenhado;
+let diaDesenhado, iniciado = false;
 function desenhar() {
+  if (!iniciado) return;
   const f = document.activeElement, chave = f?.dataset?.acao && !f.closest('dialog') ? ['acao', 'id', 'n', 'dia', 'tipo'].filter(k => f.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(f.dataset[k])}"]`).join('') : '';
   const abas = Object.entries(TELAS).map(([k, [n]]) => `<button data-acao="aba" data-id="${k}" ${E.aba === k ? 'aria-current="page"' : ''}>${ico(k)}<span>${n}</span></button>`);
   abas.splice(2, 0, `<button class="mais" data-acao="mais" aria-label="Adicionar">${ico('mais')}<span>Adicionar</span></button>`);
@@ -286,6 +291,7 @@ const base = { D, esc, hoje, somar, data, segunda, fmt, plural, cartao, vazio, b
 const cont = criarConteudo(base), dev = criarDevocional(base);
 const evo = criarEvolucao({ ...base, iso, HUMOR, lista, visivel, progresso, nomePeriodo, linhaMeta, fin, dev });
 const sync = criarSync({ D, esc, campo, texto, avisar, aoMudar: () => { if (!ocupado()) desenhar(); } });
+const pin = criarPin({ esc, campo, avisar, sync });
 const PREPARAR = { ...fin.PREPARAR, ...fit.PREPARAR, ...cont.PREPARAR, ...dev.PREPARAR, ...evo.PREPARAR };
 
 const FORM = {
@@ -351,7 +357,7 @@ function abrirAjustes() {
       `<label class="marcar"><input type="checkbox" name="areas" value="${k}" ${visivel(k) ? 'checked' : ''}>${v[0]}</label>`).join('')}</div></fieldset>
     <p class="vazio">Ocultar uma área não apaga os registros dela.</p>
     <div class="acoes"><button type="button" class="botao claro" data-acao="fechar">Cancelar</button><button class="botao">Salvar</button></div></form>
-    ${sync.blocoAjustes()}
+    ${sync.blocoAjustes()}${pin.blocoAjustes()}
     <h3 style="margin:24px 0 6px">Backup</h3><p class="vazio" style="margin-bottom:12px">O arquivo não tem senha: guarde em lugar seguro.</p>
     <div class="pilulas"><button class="botao claro" data-acao="exportar">Baixar backup</button><button class="botao claro" data-acao="importar">Restaurar backup</button></div>
     <input type="file" id="arquivo" accept=".json,application/json" hidden>`;
@@ -361,7 +367,7 @@ function abrirAjustes() {
 /* ---------- ações ---------- */
 const ACOES = {
   ...Object.fromEntries(Object.entries({ ...fin.ACOES, ...fit.ACOES, ...cont.ACOES, ...dev.ACOES, ...evo.ACOES }).map(([k, f]) => [k, async b => { await f(b); desenhar(); }])),
-  ...sync.ACOES,
+  ...sync.ACOES, ...pin.ACOES,
   orcamento: () => abrirForm('orcamento', { mes: E.mesFin }),
   orcamentoMes: () => abrirForm('orcamento', { mes: hoje().slice(0, 7) }),
   gastoMercado: () => abrirForm('lancamento', { natureza: 'despesa', data: hoje(), titulo: 'Mercado', categoriaId: D.idFixo('cat:Mercado') }),
@@ -427,6 +433,7 @@ document.addEventListener('submit', seguro(async e => {
   e.preventDefault();
   const f = e.target, v = Object.fromEntries(new FormData(f)), tipo = f.dataset.form;
   if (tipo === 'conta') return sync.enviarForm(f, v);
+  if (tipo === 'pin') return pin.enviarForm(f, v);
   for (const k of ['titulo', 'nome']) if (k in v) v[k] = v[k].trim();
   let aviso = '';
   if (tipo !== 'ajustes' && (v.titulo === '' || v.nome === '')) return avisar('Escreva um nome.');
@@ -503,6 +510,8 @@ document.addEventListener('visibilitychange', seguro(async () => {
 /* ---------- início ---------- */
 try {
   await D.abrir();
+  await pin.inicio();
+  iniciado = true;
   D.aoMudarFora(() => { if (!ocupado()) desenhar(); });
   desenhar();
   sync.iniciar();

@@ -209,5 +209,7 @@ export function criar({ D, esc, campo, texto, avisar, aoMudar }) {
     agendar(300);
   }
 
-  return { iniciar, blocoAjustes, enviarForm, ACOES, conectado: () => !!sessao() };
+  async function conferirSenha(senha) { guardar(K.sessao, montar(await (await postar('/auth/v1/token?grant_type=password', { email: sessao().email, password: senha })).json())); }
+
+  return { iniciar, blocoAjustes, enviarForm, ACOES, limparAparelho, conferirSenha, conectado: () => !!sessao(), email: () => sessao()?.email || '' };
 }
