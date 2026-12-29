@@ -139,7 +139,7 @@ export function criar({ D, esc, hoje, somar, data, segunda, fmt, plural, cartao,
   function blocoFotos() {
     const l = D.listar('foto').sort((a, b) => a.data.localeCompare(b.data) || a.id.localeCompare(b.id));
     const img = (f, r = '') => `<button class="foto" data-acao="editar" data-tipo="foto" data-id="${f.id}"><img data-foto="${f.id}" alt="Foto de ${fmt(f.data, { day: 'numeric', month: 'long', year: 'numeric' })}"><small>${r}${dcurta(f.data)}</small></button>`;
-    const corpo = !l.length ? vazio('As fotos ficam só neste aparelho e no seu backup.')
+    const corpo = !l.length ? vazio('As fotos ficam neste aparelho, no seu backup e, com login, na sua conta.')
       : !E.verFotos ? `<p style="margin-bottom:12px">${plural(l.length, 'foto guardada', 'fotos guardadas')}.</p><button class="botao claro" data-acao="verFotos">Mostrar fotos</button>`
         : `${l.length > 1 ? `<div class="fotos duas">${img(l[0], 'Início · ')}${img(l.at(-1), 'Mais recente · ')}</div>` : ''}<div class="fotos">${[...l].reverse().slice(l.length > 1 ? 1 : 0, l.length > 1 ? -1 : undefined).map(f => img(f)).join('')}</div><button class="link" data-acao="verFotos">Ocultar fotos</button>`;
     return cartao('Fotos de evolução', corpo, { acao: botaoNovo('foto') });

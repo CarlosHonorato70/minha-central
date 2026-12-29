@@ -38,6 +38,43 @@ function gravar(lista) {
   });
 }
 
+// Lê e grava na mesma transação: a sincronização nunca passa por cima do que a
+// pessoa acabou de salvar.
+function trocar(itens, f) {
+  return new Promise((ok, erro) => {
+    const tx = db.transaction('registros', 'readwrite'), s = tx.objectStore('registros'), novos = [];
+    for (const x of itens) s.get(x.id).onsuccess = e => { const n = f(e.target.result, x); if (n) { s.put(n); novos.push(n); } };
+    tx.oncomplete = () => { novos.forEach(r => cache.set(r.id, r)); if (novos.length) canal?.postMessage(1); ok(novos); };
+    tx.onerror = tx.onabort = () => erro(tx.error);
+  });
+}
+let avisarGravacao = () => {};
+export const aoGravar = f => { avisarGravacao = f; };
+export const vazio = () => cache.size === 0;
+export const brutos = () => [...cache.values()];
+export const pendentes = () => brutos().filter(r => r.sujo).map(r => ({ ...r }));
+export const marcarEnviados = l => trocar(l, (a, x) => a && a.alterado_em === x.alterado_em ? { ...a, sujo: false, fotoNuvem: x.fotoNuvem } : a && x.fotoNuvem ? { ...a, fotoNuvem: true } : null);
+export const marcarTudoPendente = () => trocar(brutos(), a => a && { ...a, sujo: true, fotoNuvem: false });
+export async function receber(l) {
+  const novos = await trocar(l.filter(r => UUID.test(r.id) && TIPOS.includes(r.tipo) && r.dados && typeof r.dados === 'object'), (a, r) =>
+    a && Date.parse(a.alterado_em) >= Date.parse(r.alterado_em) ? null
+      : { id: r.id, tipo: r.tipo, dados: r.dados, excluido: !!r.excluido, alterado_em: new Date(r.alterado_em).toISOString(), sujo: false, fotoNuvem: true });
+  const mortas = novos.filter(r => r.excluido && ['foto', 'referencia', 'memoria'].includes(r.tipo));
+  if (mortas.length) await mexerFotos(s => mortas.forEach(r => s.delete(r.id)));
+  return novos.length;
+}
+export async function limpar() {
+  await new Promise((ok, erro) => {
+    const tx = db.transaction(['registros', 'fotos'], 'readwrite');
+    tx.objectStore('registros').clear(); tx.objectStore('fotos').clear();
+    tx.oncomplete = () => ok(); tx.onerror = tx.onabort = () => erro(tx.error);
+  });
+  cache.clear(); canal?.postMessage(1);
+}
+export const fotosGuardadas = () => pedido(db.transaction('fotos').objectStore('fotos').getAllKeys());
+// Sempre depois da versão anterior, mesmo que o relógio do aparelho esteja atrasado.
+const agora = antes => new Date(Math.max(Date.now(), antes ? Date.parse(antes.alterado_em) + 1 : 0)).toISOString();
+
 // Mesmo texto gera sempre o mesmo id: evita duplicar o "dia" ou a marcação de um
 // hábito quando dois aparelhos registram a mesma coisa.
 export function idFixo(texto) {
@@ -61,13 +98,14 @@ export async function salvar(tipo, dados, id = crypto.randomUUID()) {
   const antes = cache.get(id);
   const novo = { ...(antes && !antes.excluido ? antes.dados : {}), ...dados };
   delete novo.id;
-  await gravar([{ id, tipo, dados: novo, excluido: false, alterado_em: new Date().toISOString(), sujo: true }]);
+  await gravar([{ id, tipo, dados: novo, excluido: false, alterado_em: agora(antes), sujo: true, fotoNuvem: !!antes?.fotoNuvem && !!antes.dados.temFoto === !!novo.temFoto }]);
+  avisarGravacao();
   return id;
 }
 
 export async function excluir(id) {
   const r = cache.get(id);
-  if (r) await gravar([{ ...r, excluido: true, alterado_em: new Date().toISOString(), sujo: true }]);
+  if (r) { await gravar([{ ...r, excluido: true, alterado_em: agora(r), sujo: true }]); avisarGravacao(); }
 }
 
 export const total = () => [...cache.values()].filter(r => !r.excluido).length;
@@ -98,7 +136,7 @@ export async function exportar() {
   for (const f of [...listar('foto'), ...[...listar('referencia'), ...listar('memoria')].filter(r => r.temFoto)]) { const b = await lerFoto(f.id); if (b) fotos[f.id] = await paraTexto(b); }
   return {
     app: 'minha-central', versao: 1, exportadoEm: new Date().toISOString(),
-    registros: [...cache.values()].map(({ sujo, ...r }) => r), fotos
+    registros: [...cache.values()].map(({ sujo, fotoNuvem, ...r }) => r), fotos
   };
 }
 
@@ -126,5 +164,6 @@ export async function importar(obj) {
   const mortas = novos.filter(r => ['foto', 'referencia', 'memoria'].includes(r.tipo) && r.excluido);
   const vivas = blobs.filter(([id]) => ler(id));
   if (mortas.length || vivas.length) await mexerFotos(s => { mortas.forEach(r => s.delete(r.id)); vivas.forEach(([id, b]) => s.put(b, id)); });
+  avisarGravacao();
   return novos.length;
 }

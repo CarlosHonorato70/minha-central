@@ -4,6 +4,7 @@ import { criar as criarFitness } from './fitness.js';
 import { criar as criarConteudo } from './conteudo.js';
 import { criar as criarDevocional } from './devocional.js';
 import { criar as criarEvolucao } from './evolucao.js';
+import { criar as criarSync } from './sync.js';
 
 /* ---------- utilidades ---------- */
 const $ = s => document.querySelector(s);
@@ -156,7 +157,7 @@ function telaHoje() {
   for (let i = 1; i <= 7; i++) { const x = somar(d, i); eventosDo(x).forEach(e => prox.push(linhaEvento(e, x))); }
   const contasHoje = visivel('financas') ? fin.pendentes() : [];
   const ultimo = localStorage.getItem('central-backup');
-  const lembrar = D.total() > 15 && (!ultimo || Date.now() - Date.parse(ultimo) > 7 * 864e5);
+  const lembrar = !sync.conectado() && D.total() > 15 && (!ultimo || Date.now() - Date.parse(ultimo) > 7 * 864e5);
 
   return `<div class="topo"><div><p class="sobre">${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
     <h1>${oi}${c.nome ? `, ${esc(c.nome)}` : ''}</h1></div>
@@ -177,7 +178,7 @@ function telaHoje() {
     <textarea id="diario" data-dia="${d}" maxlength="5000" aria-label="Como estou e o que quero priorizar" placeholder="Escreva como está se sentindo e o que quer priorizar.">${esc(dia.texto)}</textarea>`, { classe: 'ceu' })}
   ${cartao('Metas do mês', metas.length ? metas.map(m => linhaMeta(m)).join('') : vazio('Nenhuma meta para este mês.'), { acao: botaoNovo('meta') })}
   ${cartao('Próximos dias', prox.length ? `<ul class="lista">${prox.slice(0, 6).join('')}</ul>` : vazio('A próxima semana está livre.'))}
-  ${lembrar ? cartao('Hora do backup', `<p>Seus registros ficam só neste aparelho. Guarde uma cópia toda semana.</p><p style="margin-top:14px"><button class="botao" data-acao="exportar">Baixar backup</button></p>`) : ''}
+  ${lembrar ? cartao('Hora do backup', `<p>Seus registros ficam só neste aparelho. Guarde uma cópia toda semana ou entre em uma conta.</p><p class="pilulas" style="margin-top:14px"><button class="botao" data-acao="exportar">Baixar backup</button><button class="botao claro" data-acao="ajustes">Usar uma conta</button></p>`) : ''}
   <section class="larga"><h2 style="margin:12px 0">Suas áreas</h2>${cartoesAreas()}</section></div>`;
 }
 
@@ -284,6 +285,7 @@ const fit = criarFitness({ D, esc, hoje, somar, data, segunda, fmt, plural, cart
 const base = { D, esc, hoje, somar, data, segunda, fmt, plural, cartao, vazio, botaoNovo, ico, campo, texto, opcoes, E };
 const cont = criarConteudo(base), dev = criarDevocional(base);
 const evo = criarEvolucao({ ...base, iso, HUMOR, lista, visivel, progresso, nomePeriodo, linhaMeta, fin, dev });
+const sync = criarSync({ D, esc, campo, texto, avisar, aoMudar: () => { if (!ocupado()) desenhar(); } });
 const PREPARAR = { ...fin.PREPARAR, ...fit.PREPARAR, ...cont.PREPARAR, ...dev.PREPARAR, ...evo.PREPARAR };
 
 const FORM = {
@@ -349,7 +351,8 @@ function abrirAjustes() {
       `<label class="marcar"><input type="checkbox" name="areas" value="${k}" ${visivel(k) ? 'checked' : ''}>${v[0]}</label>`).join('')}</div></fieldset>
     <p class="vazio">Ocultar uma área não apaga os registros dela.</p>
     <div class="acoes"><button type="button" class="botao claro" data-acao="fechar">Cancelar</button><button class="botao">Salvar</button></div></form>
-    <h3 style="margin:24px 0 6px">Backup</h3><p class="vazio" style="margin-bottom:12px">Os registros ficam só neste aparelho. O arquivo não tem senha: guarde em lugar seguro.</p>
+    ${sync.blocoAjustes()}
+    <h3 style="margin:24px 0 6px">Backup</h3><p class="vazio" style="margin-bottom:12px">O arquivo não tem senha: guarde em lugar seguro.</p>
     <div class="pilulas"><button class="botao claro" data-acao="exportar">Baixar backup</button><button class="botao claro" data-acao="importar">Restaurar backup</button></div>
     <input type="file" id="arquivo" accept=".json,application/json" hidden>`;
   $('#janela').showModal();
@@ -358,6 +361,7 @@ function abrirAjustes() {
 /* ---------- ações ---------- */
 const ACOES = {
   ...Object.fromEntries(Object.entries({ ...fin.ACOES, ...fit.ACOES, ...cont.ACOES, ...dev.ACOES, ...evo.ACOES }).map(([k, f]) => [k, async b => { await f(b); desenhar(); }])),
+  ...sync.ACOES,
   orcamento: () => abrirForm('orcamento', { mes: E.mesFin }),
   orcamentoMes: () => abrirForm('orcamento', { mes: hoje().slice(0, 7) }),
   gastoMercado: () => abrirForm('lancamento', { natureza: 'despesa', data: hoje(), titulo: 'Mercado', categoriaId: D.idFixo('cat:Mercado') }),
@@ -422,6 +426,7 @@ document.addEventListener('click', seguro(async e => {
 document.addEventListener('submit', seguro(async e => {
   e.preventDefault();
   const f = e.target, v = Object.fromEntries(new FormData(f)), tipo = f.dataset.form;
+  if (tipo === 'conta') return sync.enviarForm(f, v);
   for (const k of ['titulo', 'nome']) if (k in v) v[k] = v[k].trim();
   let aviso = '';
   if (tipo !== 'ajustes' && (v.titulo === '' || v.nome === '')) return avisar('Escreva um nome.');
@@ -500,6 +505,7 @@ try {
   await D.abrir();
   D.aoMudarFora(() => { if (!ocupado()) desenhar(); });
   desenhar();
+  sync.iniciar();
 } catch (e) {
   console.error(e);
   $('#tela').innerHTML = '<h1>Não foi possível abrir seus dados</h1><p style="margin-top:16px">Saia da navegação anônima, se for o caso, e recarregue a página.</p>';
