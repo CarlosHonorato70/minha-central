@@ -13,7 +13,7 @@ export const lerValor = s => {
 const paraCampo = c => c || c === 0 ? (c / 100).toFixed(2).replace('.', ',') : '';
 export const real = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-const somaMes = (m, n) => { const [a, b] = m.split('-').map(Number); const t = a * 12 + b - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
+export const somaMes = (m, n) => { const [a, b] = m.split('-').map(Number); const t = a * 12 + b - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
 const difMes = (de, ate) => { const [a, b] = de.split('-').map(Number), [c, d] = ate.split('-').map(Number); return (c - a) * 12 + d - b; };
 const noMes = (m, dia) => { const [a, b] = m.split('-').map(Number); return `${m}-${String(Math.min(dia, new Date(a, b, 0).getDate())).padStart(2, '0')}`; };
 
@@ -333,6 +333,7 @@ export function criar({ D, esc, hoje, somar, fmt, plural, cartao, vazio, botaoNo
       return { gasto: soma(resumo(mesAtual()).o.filter(x => x.l.natureza === 'despesa' && ids.includes(x.l.categoriaId))), limite: ids.reduce((s, i) => s + (cats[i] || 0), 0) };
     },
     pendentes: () => pendentes(somar(hoje(), 7)),
+    resumoMes: m => { const { receitas, despesas, guardado } = resumo(m); return { receitas, despesas, guardado, limite: orcamento(m).total }; },
     formSaldo: () => D.ler(ID_CFG) ? { ...D.ler(ID_CFG), id: '' } : { mes: mesAtual() },
     livre: () => { const o = orcamento(mesAtual()); return o.total ? o.total - resumo(mesAtual()).despesas : null; }
   };

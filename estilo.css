@@ -196,6 +196,18 @@ cite { display: block; margin-top: 8px; font-style: normal; font-weight: 600; }
 .caps button { min-height: 44px; border-radius: 12px; background: #f1e9dc; }
 .caps button[aria-pressed=true] { background: var(--verde); color: #fff; }
 .calmo i.sim { background: #e3bf4f; border-color: #e3bf4f; }
+.redondo:disabled { opacity: .35; cursor: default; }
+.cartao h3 + .linhas { margin-top: 2px; overflow-wrap: anywhere; }
+.pontosl { margin: 0; padding-left: 20px; display: grid; gap: 8px; overflow-wrap: anywhere; }
+.pontosl li::marker { color: var(--vermelho); }
+.palavra { font: 500 clamp(2rem, 9vw, 3.4rem)/1.1 var(--titulo); letter-spacing: -.03em; margin: 6px 0 12px; overflow-wrap: anywhere; }
+.meses { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.meses button { background: #f5eddf; border-radius: 16px; padding: 10px; min-height: 74px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+.meses button.ok { background: var(--verde-claro); }
+.meses button:disabled { opacity: .55; cursor: default; }
+.meses b { font: 550 .95rem/1.2 var(--titulo); }
+.meses b::first-letter { text-transform: uppercase; }
+.meses small { overflow-wrap: anywhere; font-size: .75rem; }
 .lado { grid-template-columns: 1fr 130px; align-items: center; font-weight: 400; }
 
 @media (min-width: 900px) {
@@ -212,6 +224,7 @@ cite { display: block; margin-top: 8px; font-style: normal; font-weight: 600; }
   .larga .areas { grid-template-columns: repeat(4, 1fr); }
   .cartao { padding: 24px; }
   .mural { columns: 4; }
+  .meses { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   #aviso { bottom: 28px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
