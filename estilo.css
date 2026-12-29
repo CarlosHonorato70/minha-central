@@ -174,6 +174,28 @@ summary { cursor: pointer; padding: 8px 0; color: var(--suave); }
 .foto { padding: 0; text-align: left; }
 .foto img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 16px; background: #eee6d9; }
 .fotogrande { width: 100%; max-height: 60dvh; object-fit: contain; border-radius: 16px; }
+.avanca { border: 1px solid #b9aa9a; border-radius: 99px; padding: 6px 12px; min-height: 44px; font-size: .85rem; flex: none; }
+a.link { text-decoration: none; margin: 0; }
+.abas { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 8px; border-bottom: 1px solid var(--linha); }
+.abas button { padding: 10px 12px; white-space: nowrap; min-height: 44px; border-bottom: 3px solid transparent; }
+.abas button[aria-pressed=true] { border-color: var(--vermelho); font-weight: 700; }
+.abas b { font-weight: 400; color: var(--suave); }
+.mural { columns: 2; column-gap: 12px; }
+.mural > div { break-inside: avoid; margin-bottom: 14px; background: #f5eddf; border-radius: 18px; }
+.mural .foto { width: 100%; padding: 10px; border-radius: 18px; overflow-wrap: anywhere; }
+.mural .link { display: inline-block; padding: 4px 10px 12px; }
+.mural img { aspect-ratio: auto; min-height: 60px; border-radius: 12px; margin-bottom: 8px; }
+.mural small { display: block; color: var(--suave); }
+blockquote { margin: 0; }
+blockquote p { font: 450 1.25rem/1.45 var(--titulo); white-space: pre-line; overflow-wrap: anywhere; }
+.abertura blockquote p { font-size: clamp(1.4rem, 5vw, 2rem); max-width: 34em; }
+.abertura .pilulas { margin-top: 22px; }
+cite { display: block; margin-top: 8px; font-style: normal; font-weight: 600; }
+.barra.fina { height: 4px; margin: 14px 0 10px; }
+.caps { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin: 14px 0; max-height: 320px; overflow-y: auto; }
+.caps button { min-height: 44px; border-radius: 12px; background: #f1e9dc; }
+.caps button[aria-pressed=true] { background: var(--verde); color: #fff; }
+.calmo i.sim { background: #e3bf4f; border-color: #e3bf4f; }
 .lado { grid-template-columns: 1fr 130px; align-items: center; font-weight: 400; }
 
 @media (min-width: 900px) {
@@ -189,6 +211,7 @@ summary { cursor: pointer; padding: 8px 0; color: var(--suave); }
   .larga { grid-column: 1 / -1; }
   .larga .areas { grid-template-columns: repeat(4, 1fr); }
   .cartao { padding: 24px; }
+  .mural { columns: 4; }
   #aviso { bottom: 28px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

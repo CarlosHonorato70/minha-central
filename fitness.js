@@ -1,12 +1,13 @@
 // Fitness: treinos, água, alimentação, receitas, compras, medidas e fotos.
+import { criarGrafico } from './grafico.js';
 
-const lerNum = s => {
+export const lerNum = s => {
   let t = String(s ?? '').replace(/\s/g, '');
   if (!t) return 0;
   t = /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t.replace(',', '.');
   return /^\d+(\.\d+)?$/.test(t) && Number(t) < 1e6 ? Number(t) : NaN;
 };
-const num = n => Number(n || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+export const num = n => Number(n || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const paraCampo = n => n ? String(Math.round(n * 100) / 100).replace('.', ',') : '';
 
 const MEDIDAS = { peso: ['Peso', 'kg'], cintura: ['Cintura', 'cm'], quadril: ['Quadril', 'cm'], peito: ['Peito', 'cm'], braco: ['Braço', 'cm'], coxa: ['Coxa', 'cm'], gordura: ['Gordura', '%'] };
@@ -24,7 +25,7 @@ export function lerIngrediente(l) {
 }
 
 // Reduz a foto e, ao redesenhá-la, descarta localização e outros dados da câmera.
-async function reduzir(arquivo) {
+export async function reduzir(arquivo) {
   const url = URL.createObjectURL(arquivo);
   try {
     const img = new Image(); img.src = url;
@@ -40,6 +41,7 @@ async function reduzir(arquivo) {
 }
 
 export function criar({ D, esc, hoje, somar, data, segunda, fmt, plural, cartao, vazio, botaoNovo, ico, campo, texto, opcoes, E, fin, real }) {
+  const grafico = criarGrafico({ esc, data, fmt, num });
   const ID_CFG = D.idFixo('fitness'), ID_AGUA = d => D.idFixo(`agua:${d}`), ID_TREINO = (p, d) => D.idFixo(`treino:${p}:${d}`);
   E.diaFit ||= hoje(); E.medida ||= 'peso'; E.verFotos = false; E.todasMedidas = false;
   const cfg = () => ({ aguaMeta: 2000, copo: 250, kcal: 0, proteina: 0, ...(D.ler(ID_CFG) || {}) });
@@ -119,15 +121,7 @@ export function criar({ D, esc, hoje, somar, data, segunda, fmt, plural, cartao,
   function blocoMedidas() {
     const todas = D.listar('medida').sort((a, b) => a.data.localeCompare(b.data)), k = E.medida, [n, u] = MEDIDAS[k];
     const pts = todas.filter(m => m[k]).map(m => ({ d: m.data, v: m[k] }));
-    let g = vazio(`Registre ${n.toLowerCase()} para começar o gráfico.`);
-    if (pts.length) {
-      const a = pts[0], z = pts.at(-1), t0 = +data(a.d), dt = +data(z.d) - t0, vs = pts.map(p => p.v), min = Math.min(...vs), dv = Math.max(...vs) - min;
-      const xy = pts.map(p => [dt ? 3 + (data(p.d) - t0) / dt * 94 : 50, dv ? 90 - (p.v - min) / dv * 80 : 50]);
-      const dif = z.v - a.v;
-      g = `<p class="grande">${num(z.v)} ${u}</p><p>${pts.length > 1 ? `${dif > 0 ? '+' : dif < 0 ? '−' : ''}${num(Math.abs(dif))} ${u} desde ${fmt(a.d, { day: 'numeric', month: 'long' })}` : `Primeiro registro em ${dcurta(a.d)}`}</p>
-        <div class="graf" role="img" aria-label="${esc(`${n}: ${pts.slice(-12).map(p => `${dcurta(p.d)}, ${num(p.v)} ${u}`).join('; ')}`)}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline vector-effect="non-scaling-stroke" points="${xy.map(p => p.map(v => v.toFixed(2)).join()).join(' ')}"/></svg>${xy.map(([x, y], i) => `<i style="left:${x}%;top:${y}%" title="${dcurta(pts[i].d)}: ${num(pts[i].v)} ${u}"></i>`).join('')}</div>
-        <div class="eixo"><span>${dcurta(a.d)}</span>${dv ? `<span>de ${num(min)} a ${num(min + dv)} ${u}</span>` : ''}<span>${pts.length > 1 ? dcurta(z.d) : ''}</span></div>`;
-    }
+    const g = pts.length ? grafico(pts, n, u) : vazio(`Registre ${n.toLowerCase()} para começar o gráfico.`);
     const inv = [...todas].reverse(), ver = E.todasMedidas ? inv : inv.slice(0, 4);
     return cartao('Evolução do corpo', `<div class="pilulas" style="margin-bottom:14px">${Object.entries(MEDIDAS).map(([x, [r]]) => `<button class="pilula" data-acao="medida" data-id="${x}" aria-pressed="${x === k}">${r}</button>`).join('')}</div>${g}
       ${inv.length ? `<ul class="lista" style="margin-top:14px">${ver.map(m => `<li><button class="item" data-acao="editar" data-tipo="medida" data-id="${m.id}"><span>${fmt(m.data, { day: 'numeric', month: 'long', year: 'numeric' })}</span><small>${Object.entries(MEDIDAS).filter(([x]) => m[x]).map(([x, [r, y]]) => `${r} ${num(m[x])} ${y}`).join(' · ')}</small></button></li>`).join('')}</ul>${inv.length > 4 ? `<button class="link" data-acao="todasMedidas">${E.todasMedidas ? 'Mostrar menos' : `Ver todos (${inv.length})`}</button>` : ''}` : ''}`,

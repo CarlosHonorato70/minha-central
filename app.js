@@ -1,6 +1,8 @@
 import * as D from './dados.js';
 import { criar as criarFinancas, real } from './financas.js';
 import { criar as criarFitness } from './fitness.js';
+import { criar as criarConteudo } from './conteudo.js';
+import { criar as criarDevocional } from './devocional.js';
 
 /* ---------- utilidades ---------- */
 const $ = s => document.querySelector(s);
@@ -81,10 +83,16 @@ function progresso(m) {
     const p = f.length ? f.reduce((s, x) => s + progresso(x).p, 0) / f.length : 0;
     return { p, texto: f.length ? `${Math.round(p * 100)}% · ${plural(f.length, 'meta ligada', 'metas ligadas')}` : 'Ligue metas menores a esta' };
   }
-  if (m.modo === 'habito' || m.modo === 'treinos') {
+  if (['habito', 'treinos', 'capitulos', 'publicados'].includes(m.modo)) {
     const [de, ate] = intervalo(m);
-    atual = (m.modo === 'treinos' ? D.listar('treino') : D.listar('check').filter(c => c.habitoId === m.habitoId && c.feito)).filter(c => c.data >= de && c.data <= ate).length;
-    texto = `${atual} de ${plural(alvo, 'vez', 'vezes')}`;
+    const [itens, um, varios] = {
+      habito: () => [D.listar('check').filter(c => c.habitoId === m.habitoId && c.feito), 'vez', 'vezes'],
+      treinos: () => [D.listar('treino'), 'treino', 'treinos'],
+      capitulos: () => [D.listar('leitura'), 'capítulo', 'capítulos'],
+      publicados: () => [D.listar('conteudo').filter(c => c.status === 'publicado'), 'conteúdo', 'conteúdos']
+    }[m.modo]();
+    atual = itens.filter(c => c.data >= de && c.data <= ate).length;
+    texto = `${atual} de ${plural(alvo, um, varios)}`;
   } else {
     atual = Number(m.atual) || 0;
     texto = `${num(atual)} de ${num(alvo)} ${m.unidade || ''}`;
@@ -159,7 +167,9 @@ function telaHoje() {
   ${cartao('Agenda de hoje', ev.length ? `<ul class="lista">${ev.map(e => linhaEvento(e)).join('')}</ul>` : vazio('Nenhum compromisso hoje.'), { acao: botaoNovo('evento') })}
   ${cartao('Hábitos de hoje', hab.length ? `<div class="pilulas">${hab.map(x => pilulaHabito(x, d)).join('')}</div>` : vazio('Escolha um hábito pequeno para começar.'), { acao: botaoNovo('habito') })}
   ${cartao('Precisa de atenção', pend.length ? `<ul class="lista">${pend.slice(0, 6).map(t => linhaTarefa(t)).join('')}</ul>${pend.length > 6 ? `<button class="link" data-acao="aba" data-id="areas">Ver todas</button>` : ''}` : vazio('Nada atrasado nem vencendo hoje.'), { acao: botaoNovo('tarefa') })}
+  ${visivel('devocional') ? dev.cartaoHoje() : ''}
   ${visivel('fitness') ? fit.cartaoHoje() : ''}
+  ${visivel('conteudo') ? cont.cartaoHoje() : ''}
   ${contasHoje.length ? cartao('Contas da semana', fin.listaContas(contasHoje)) : ''}
   ${cartao('Como você está?', `<div class="pilulas" style="margin-bottom:12px">${HUMOR.map(x => `<button class="pilula" data-acao="humor" data-id="${x}" aria-pressed="${dia.humor === x}">${x}</button>`).join('')}</div>
     <textarea id="diario" data-dia="${d}" maxlength="5000" aria-label="Como estou e o que quero priorizar" placeholder="Escreva como está se sentindo e o que quer priorizar.">${esc(dia.texto)}</textarea>`, { classe: 'ceu' })}
@@ -177,7 +187,7 @@ function cartoesAreas() {
     const q = checks.filter(c => hs.has(c.habitoId)).length, ab = lista('tarefa').filter(t => t.area === k && !t.feita).length;
     return `<button class="area" style="--cor:${cor}" data-acao="area" data-id="${k}"><b>${n}</b><span>
       <small>${k === 'devocional' ? plural(q, 'momento', 'momentos') : plural(q, 'hábito cumprido', 'hábitos cumpridos')} na semana</small>
-      <small>${plural(ab, 'tarefa aberta', 'tarefas abertas')}</small>${k === 'financas' && livre !== null ? `<small>${livre >= 0 ? `${real(livre)} para gastar` : `${real(-livre)} acima do orçamento`}</small>` : ''}</span></button>`;
+      <small>${plural(ab, 'tarefa aberta', 'tarefas abertas')}</small>${k === 'financas' && livre !== null ? `<small>${livre >= 0 ? `${real(livre)} para gastar` : `${real(-livre)} acima do orçamento`}</small>` : ''}${k === 'conteudo' ? `<small>${plural(cont.naSemana(), 'conteúdo', 'conteúdos')} nesta semana</small>` : ''}</span></button>`;
   }).join('')}</div>`;
 }
 
@@ -187,19 +197,24 @@ function telaCalendario() {
   const tarefas = filtrar(lista('tarefa')).filter(t => t.data);
   const contas = visivel('financas') && (!E.filtro || E.filtro === 'financas') ? fin.contas(E.mes) : [];
   const verFit = visivel('fitness') && (!E.filtro || E.filtro === 'fitness'), treinos = verFit ? fit.treinosDoDia(E.dia) : '';
+  const ver = k => visivel(k) && (!E.filtro || E.filtro === k), encontros = ver('devocional') ? dev.datas() : new Set();
+  const pubs = ver('conteudo') ? cont.listaDia(E.dia) : '', devs = ver('devocional') ? dev.listaDia(E.dia) : '';
   let dias = '<span></span>'.repeat(vagas);
   for (let i = 1; i <= n; i++) {
     const d = `${E.mes}-${String(i).padStart(2, '0')}`;
-    const itens = [...filtrar(eventosDo(d)), ...tarefas.filter(t => t.data === d && !t.feita), ...contas.filter(c => c.vence === d && !c.pago).map(() => ({ area: 'financas' })), ...(verFit ? fit.planosDo(d).map(() => ({ area: 'fitness' })) : [])];
-    const cores = [...new Set(itens.map(x => x.area))].slice(0, 4);
+    const itens = [...filtrar(eventosDo(d)), ...tarefas.filter(t => t.data === d && !t.feita), ...contas.filter(c => c.vence === d && !c.pago).map(() => ({ area: 'financas' })), ...(verFit ? fit.planosDo(d).map(() => ({ area: 'fitness' })) : []),
+      ...(ver('conteudo') && cont.tem(d) ? [{ area: 'conteudo' }] : []), ...(encontros.has(d) ? [{ area: 'devocional' }] : [])];
+    const cores = [...new Set(itens.map(x => x.area))].slice(0, 5);
     dias += `<button class="dia ${d === hoje() ? 'hoje' : ''}" data-acao="dia" data-id="${d}" aria-pressed="${E.dia === d}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}, ${plural(itens.length, 'item', 'itens')}">${i}<span class="pontos">${cores.map(ponto).join('')}</span></button>`;
   }
   const ev = filtrar(eventosDo(E.dia)), ts = tarefas.filter(t => t.data === E.dia), hs = filtrar(habitosDo(E.dia)), cd = contas.filter(c => c.vence === E.dia);
   return `<div class="topo"><h1>Calendário</h1></div>${filtros()}<div class="grade">
     ${cartao(fmt(primeiro, { month: 'long', year: 'numeric' }), `<div class="mes">${['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map(x => `<span class="sem">${x}</span>`).join('')}${dias}</div>`,
       { acao: `<span style="display:flex;gap:6px"><button class="redondo" data-acao="mes" data-n="-1" aria-label="Mês anterior">${ico('antes')}</button><button class="redondo" data-acao="mes" data-n="1" aria-label="Próximo mês">${ico('depois')}</button></span>` })}
-    ${cartao(fmt(E.dia, { weekday: 'long', day: 'numeric', month: 'long' }), (ev.length || ts.length ? `<ul class="lista">${ev.map(e => linhaEvento(e)).join('')}${ts.map(t => linhaTarefa(t, false)).join('')}</ul>` : cd.length || treinos ? '' : vazio('Nada marcado neste dia.'))
+    ${cartao(fmt(E.dia, { weekday: 'long', day: 'numeric', month: 'long' }), (ev.length || ts.length ? `<ul class="lista">${ev.map(e => linhaEvento(e)).join('')}${ts.map(t => linhaTarefa(t, false)).join('')}</ul>` : cd.length || treinos || pubs || devs ? '' : vazio('Nada marcado neste dia.'))
       + (treinos ? `<h3 style="margin:14px 0 4px">Treinos</h3>${treinos}` : '')
+      + (pubs ? `<h3 style="margin:14px 0 4px">Conteúdo</h3>${pubs}` : '')
+      + (devs ? `<h3 style="margin:14px 0 4px">Devocional</h3>${devs}` : '')
       + (cd.length ? `<h3 style="margin:14px 0 4px">Contas</h3>${fin.listaContas(cd)}` : '')
       + (hs.length && E.dia <= hoje() ? `<h3 style="margin:18px 0 10px">Hábitos</h3><div class="pilulas">${hs.map(x => pilulaHabito(x, E.dia)).join('')}</div>` : ''),
       { acao: botaoNovo('evento', 'Adicionar', `data-dia="${E.dia}"`) })}</div>`;
@@ -210,7 +225,7 @@ function telaAreas() {
   const fe = t.filter(x => x.feita).sort((a, b) => (b.feitaEm || '').localeCompare(a.feitaEm || ''));
   const hs = filtrar(lista('habito')).sort((a, b) => a.nome.localeCompare(b.nome)), ms = filtrar(lista('meta'));
   const D7 = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-  return `<div class="topo"><h1>${E.filtro ? area(E.filtro)[0] : 'Áreas'}</h1></div>${filtros()}${E.filtro === 'financas' ? fin.tela() : E.filtro === 'fitness' ? fit.tela() : ''}<div class="grade">
+  return `<div class="topo"><h1>${E.filtro ? area(E.filtro)[0] : 'Áreas'}</h1></div>${filtros()}${{ financas: fin, fitness: fit, conteudo: cont, devocional: dev }[E.filtro]?.tela() || ''}<div class="grade">
     ${cartao('Tarefas', (ab.length ? `<ul class="lista">${ab.map(x => linhaTarefa(x)).join('')}</ul>` : vazio('Nenhuma tarefa aberta.'))
       + (fe.length ? `<p style="margin-top:14px"><button class="link" data-acao="concluidas" aria-expanded="${E.concluidas}">${E.concluidas ? 'Ocultar' : 'Ver'} concluídas (${fe.length})</button></p>${E.concluidas ? `<ul class="lista">${fe.slice(0, 50).map(x => linhaTarefa(x)).join('')}</ul>` : ''}` : ''), { acao: botaoNovo('tarefa') })}
     ${cartao('Hábitos', hs.length ? `<ul class="lista">${hs.map(h => `<li>${ponto(h.area)}<button class="item" data-acao="editar" data-tipo="habito" data-id="${h.id}"><span>${esc(h.nome)}</span><small>${h.pausado ? 'Pausado' : h.dias.length === 7 ? 'Todos os dias' : h.dias.map(i => D7[i]).join(', ')}</small></button></li>`).join('')}</ul>` : vazio('Nenhum hábito nesta área.'), { acao: botaoNovo('habito') })}
@@ -264,10 +279,12 @@ const selArea = v => campo('Área', `<select name="area">${opcoes(opArea(), v)}<
 
 const fin = criarFinancas({ D, esc, hoje, somar, fmt, plural, cartao, vazio, botaoNovo, ico, campo, texto, opcoes, E });
 const fit = criarFitness({ D, esc, hoje, somar, data, segunda, fmt, plural, cartao, vazio, botaoNovo, ico, campo, texto, opcoes, E, fin, real });
-const PREPARAR = { ...fin.PREPARAR, ...fit.PREPARAR };
+const base = { D, esc, hoje, somar, data, segunda, fmt, plural, cartao, vazio, botaoNovo, ico, campo, texto, opcoes, E };
+const cont = criarConteudo(base), dev = criarDevocional(base);
+const PREPARAR = { ...fin.PREPARAR, ...fit.PREPARAR, ...cont.PREPARAR, ...dev.PREPARAR };
 
 const FORM = {
-  ...fin.FORM, ...fit.FORM,
+  ...fin.FORM, ...fit.FORM, ...cont.FORM, ...dev.FORM,
   tarefa: ['tarefa', 'Nova', t => campo('O que precisa ser feito?', texto('titulo', t.titulo, 'required maxlength="200"')) +
     `<div class="dupla">${selArea(t.area)}${campo('Prazo', texto('data', t.data, 'type="date"'))}</div>`],
   evento: ['compromisso', 'Novo', e => campo('Compromisso', texto('titulo', e.titulo, 'required maxlength="200"')) +
@@ -285,7 +302,7 @@ const FORM = {
       `<div class="dupla">${campo('Período', `<select name="periodo" ${temFilhas ? 'disabled' : ''}>${opcoes([['ano', 'Ano'], ['mes', 'Mês'], ['semana', 'Semana']], m.periodo)}</select>`)}
        ${campo('Data no período', texto('dataRef', m.ref ? intervalo(m)[0] : m.dataRef, 'type="date" required'))}</div>${selArea(m.area)}
        <div data-se="pai">${campo('Faz parte de', `<select name="paiId" data-valor="${esc(m.paiId)}"></select>`)}</div>
-       ${campo('Como medir', `<select name="modo">${opcoes([['manual', 'Eu atualizo o número'], ['habito', 'Contar um hábito'], ['treinos', 'Contar treinos feitos'], ['submetas', 'Média das metas ligadas']], m.modo)}</select>`)}
+       ${campo('Como medir', `<select name="modo">${opcoes([['manual', 'Eu atualizo o número'], ['habito', 'Contar um hábito'], ['treinos', 'Contar treinos feitos'], ['publicados', 'Contar conteúdos publicados'], ['capitulos', 'Contar capítulos lidos'], ['submetas', 'Média das metas ligadas']], m.modo)}</select>`)}
        <div data-se="habito">${campo('Hábito', `<select name="habitoId">${opcoes(lista('habito').map(h => [h.id, h.nome]), m.habitoId)}</select>`)}</div>
        <div class="dupla" data-se="alvo">${campo('Alvo', texto('alvo', m.alvo ?? 1, 'type="number" min="0.01" step="any" required'))}
        <div data-se="manual">${campo('Unidade', texto('unidade', m.unidade, 'maxlength="20" placeholder="livros, kg, R$"'))}</div></div>
@@ -304,7 +321,7 @@ function ajustarMeta(f) {
   f.alvo.disabled = !mostrar.alvo;
 }
 
-const AJUSTAR = { meta: ajustarMeta, lancamento: fin.ajustar, refeicao: fit.ajustar };
+const AJUSTAR = { meta: ajustarMeta, lancamento: fin.ajustar, refeicao: fit.ajustar, conteudo: cont.ajustar, oracao: dev.ajustar };
 
 function abrirForm(tipo, obj) {
   const [nome, novo, corpo] = FORM[tipo];
@@ -319,7 +336,7 @@ function abrirForm(tipo, obj) {
 
 function novo(tipo, dia, id) {
   const a = E.aba !== 'hoje' && E.filtro ? E.filtro : 'geral', d = dia || hoje();
-  abrirForm(tipo, { tarefa: { area: a }, evento: { area: a, data: d }, habito: { area: a }, meta: { area: a, periodo: 'mes', dataRef: d, modo: 'manual' } }[tipo] || fin.padrao(tipo, dia, id) || fit.padrao(tipo, dia));
+  abrirForm(tipo, { tarefa: { area: a }, evento: { area: a, data: d }, habito: { area: a }, meta: { area: a, periodo: 'mes', dataRef: d, modo: 'manual' } }[tipo] || fin.padrao(tipo, dia, id) || fit.padrao(tipo, dia) || cont.padrao(tipo, dia) || dev.padrao(tipo));
 }
 
 function abrirAjustes() {
@@ -337,11 +354,14 @@ function abrirAjustes() {
 
 /* ---------- ações ---------- */
 const ACOES = {
-  ...Object.fromEntries(Object.entries({ ...fin.ACOES, ...fit.ACOES }).map(([k, f]) => [k, async b => { await f(b); desenhar(); }])),
+  ...Object.fromEntries(Object.entries({ ...fin.ACOES, ...fit.ACOES, ...cont.ACOES, ...dev.ACOES }).map(([k, f]) => [k, async b => { await f(b); desenhar(); }])),
   orcamento: () => abrirForm('orcamento', { mes: E.mesFin }),
   orcamentoMes: () => abrirForm('orcamento', { mes: hoje().slice(0, 7) }),
   gastoMercado: () => abrirForm('lancamento', { natureza: 'despesa', data: hoje(), titulo: 'Mercado', categoriaId: D.idFixo('cat:Mercado') }),
   fitconfig: () => abrirForm('fitconfig', fit.formConfig()),
+  contconfig: () => abrirForm('contconfig', cont.formConfig()),
+  plano: () => abrirForm('plano', dev.formPlano()),
+  responder: b => { abrirForm('oracao', { ...D.ler(b.dataset.id), respondida: true }); $('#janela [name=resposta]').focus(); },
   saldo: () => abrirForm('finconfig', fin.formSaldo()),
   aba: async b => { await guardarDiario(); E.aba = b.dataset.id; if (E.aba === 'hoje') E.filtro = ''; desenhar(); scrollTo(0, 0); },
   area: async b => { await guardarDiario(); E.aba = 'areas'; E.filtro = b.dataset.id; desenhar(); scrollTo(0, 0); },
@@ -350,7 +370,8 @@ const ACOES = {
   mes: b => { const [a, m] = E.mes.split('-').map(Number); E.mes = iso(new Date(a, m - 1 + Number(b.dataset.n), 1)).slice(0, 7); E.dia = E.mes === hoje().slice(0, 7) ? hoje() : E.mes + '-01'; desenhar(); },
   concluidas: () => { E.concluidas = !E.concluidas; desenhar(); },
   mais: () => {
-    $('#janela').innerHTML = `<h2>O que vamos registrar?</h2><div class="escolhas">${[['tarefa', 'Tarefa', '#f8e6a6'], ['evento', 'Compromisso', '#c5deec'], ['habito', 'Hábito', '#d3e2cd'], ['meta', 'Meta', '#f3cbbf'], ...(visivel('financas') ? [['lancamento', 'Gasto ou receita', '#e9dfd0']] : []), ...(visivel('fitness') ? [['refeicao', 'Refeição', '#c5deec'], ['treino', 'Treino feito', '#d3e2cd'], ['medida', 'Peso e medidas', '#f8e6a6']] : [])].map(([t, n, c]) =>
+    $('#janela').innerHTML = `<h2>O que vamos registrar?</h2><div class="escolhas">${[['tarefa', 'Tarefa', '#f8e6a6'], ['evento', 'Compromisso', '#c5deec'], ['habito', 'Hábito', '#d3e2cd'], ['meta', 'Meta', '#f3cbbf'], ...(visivel('financas') ? [['lancamento', 'Gasto ou receita', '#e9dfd0']] : []), ...(visivel('fitness') ? [['refeicao', 'Refeição', '#c5deec'], ['treino', 'Treino feito', '#d3e2cd'], ['medida', 'Peso e medidas', '#f8e6a6']] : []),
+      ...(visivel('conteudo') ? [['conteudo', 'Ideia de conteúdo', '#f3cbbf']] : []), ...(visivel('devocional') ? [['devocional', 'Diário devocional', '#f8e6a6'], ['oracao', 'Oração', '#e9dfd0']] : [])].map(([t, n, c]) =>
       `<button style="--cor:${c}" data-acao="novo" data-tipo="${t}">${n}</button>`).join('')}</div><div class="acoes"><button class="botao claro" data-acao="fechar">Fechar</button></div>`;
     $('#janela').showModal();
   },
@@ -368,7 +389,7 @@ const ACOES = {
   humor: async b => { await guardarDiario(); const d = hoje(), v = b.dataset.id; await D.salvar('dia', { data: d, humor: D.ler(ID_DIA(d))?.humor === v ? '' : v }, ID_DIA(d)); desenhar(); },
   passo: async b => { const m = D.ler(b.dataset.id); await D.salvar('meta', { atual: Math.max(0, Math.round(((Number(m.atual) || 0) + Number(b.dataset.n)) * 100) / 100) }, m.id); desenhar(); },
   excluir: async b => {
-    const t = b.closest('form').dataset.tipo, r = await fin.excluir(t, b.dataset.id, avisar) || await fit.excluir(t, b.dataset.id);
+    const t = b.closest('form').dataset.tipo, r = await fin.excluir(t, b.dataset.id, avisar) || await fit.excluir(t, b.dataset.id) || await cont.excluir(t, b.dataset.id);
     if (r === 'recusado' || (!r && !confirm('Excluir este item?'))) return;
     if (!r) await D.excluir(b.dataset.id);
     $('#janela').close(); desenhar(); avisar('Item excluído.'); },
@@ -402,7 +423,8 @@ document.addEventListener('submit', seguro(async e => {
     await D.salvar('tarefa', { titulo: v.titulo, area: 'geral', data: hoje(), prioridadeEm: hoje(), feita: false });
     desenhar(); $('[data-form=prioridade] input')?.focus(); return;
   }
-  if (tipo === 'compra') { await fit.novaCompra(v.nome); desenhar(); $('[data-form=compra] input')?.focus(); return; }
+  const rapido = { compra: () => fit.novaCompra(v.nome), ideia: () => cont.novaIdeia(v.titulo) }[tipo];
+  if (rapido) { await rapido(); desenhar(); $(`[data-form=${tipo}] input`)?.focus(); if (tipo === 'ideia') avisar('Ideia guardada.'); return; }
   if (tipo === 'ajustes') {
     const ver = new FormData(f).getAll('areas');
     await D.salvar('config', { nome: v.nome, ocultas: Object.keys(AREAS).filter(k => k !== 'geral' && !ver.includes(k)) }, ID_CONFIG);
@@ -441,6 +463,7 @@ document.addEventListener('submit', seguro(async e => {
 }));
 
 document.addEventListener('change', seguro(async e => {
+  if (e.target.dataset.mudar) { E[e.target.dataset.mudar] = e.target.value; desenhar(); return; }
   if (e.target.form) AJUSTAR[e.target.form.dataset.tipo]?.(e.target.form, e.target);
   if (e.target.id === 'arquivo' && e.target.files[0]) {
     let obj; try { obj = JSON.parse(await e.target.files[0].text()); } catch { throw new Error('Não consegui ler este arquivo.'); } finally { e.target.value = ''; }

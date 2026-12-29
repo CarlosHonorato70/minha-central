@@ -95,7 +95,7 @@ function paraBlob(t) {
 
 export async function exportar() {
   const fotos = {};
-  for (const f of listar('foto')) { const b = await lerFoto(f.id); if (b) fotos[f.id] = await paraTexto(b); }
+  for (const f of [...listar('foto'), ...listar('referencia').filter(r => r.temFoto)]) { const b = await lerFoto(f.id); if (b) fotos[f.id] = await paraTexto(b); }
   return {
     app: 'minha-central', versao: 1, exportadoEm: new Date().toISOString(),
     registros: [...cache.values()].map(({ sujo, ...r }) => r), fotos
@@ -104,7 +104,8 @@ export async function exportar() {
 
 const TIPOS = ['tarefa', 'evento', 'habito', 'check', 'meta', 'dia', 'config',
   'lancamento', 'cartao', 'categoria', 'orcamento', 'cofre', 'movimento', 'pago', 'finconfig',
-  'medida', 'treinoplano', 'treino', 'agua', 'refeicao', 'receita', 'compra', 'foto', 'fitconfig'];
+  'medida', 'treinoplano', 'treino', 'agua', 'refeicao', 'receita', 'compra', 'foto', 'fitconfig',
+  'conteudo', 'referencia', 'perfil', 'contconfig', 'plano', 'leitura', 'devocional', 'versiculo', 'oracao'];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export async function importar(obj) {
@@ -121,7 +122,7 @@ export async function importar(obj) {
   }).map(r => ({ id: r.id, tipo: r.tipo, dados: r.dados, excluido: !!r.excluido, alterado_em: r.alterado_em, sujo: true }));
   const blobs = imagens.map(([id, t]) => [id, paraBlob(t)]);
   if (novos.length) await gravar(novos);
-  const mortas = novos.filter(r => r.tipo === 'foto' && r.excluido);
+  const mortas = novos.filter(r => ['foto', 'referencia'].includes(r.tipo) && r.excluido);
   const vivas = blobs.filter(([id]) => ler(id));
   if (mortas.length || vivas.length) await mexerFotos(s => { mortas.forEach(r => s.delete(r.id)); vivas.forEach(([id, b]) => s.put(b, id)); });
   return novos.length;
